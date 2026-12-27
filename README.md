@@ -134,5 +134,39 @@ parameterized queries via Prisma (SQL-injection safe), hashed tokens at rest.
 `dev` · `build` · `start` · `worker` · `test` · `test:coverage` · `lint` · `typecheck` ·
 `generate:module` · `db:migrate` · `db:seed` · `setup`
 
+## Example requests
+```bash
+# Register + login
+curl -X POST localhost:3000/api/v1/auth/register -H 'content-type: application/json' \
+  -d '{"email":"a@example.com","name":"A","password":"password123"}'
+curl -X POST localhost:3000/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"email":"a@example.com","password":"password123"}'
+# Paginated, filtered, sorted users (needs users:read)
+curl 'localhost:3000/api/v1/users?page=1&limit=20&q=ali&emailVerified=true&sortBy=name&sortOrder=asc' \
+  -H 'authorization: Bearer <accessToken>'
+# Idempotent create
+curl -X POST localhost:3000/api/v1/users -H 'authorization: Bearer <accessToken>' \
+  -H 'Idempotency-Key: 123e4567-e89b-12d3-a456-426614174000' -H 'content-type: application/json' \
+  -d '{"email":"b@example.com","name":"B","password":"password123"}'
+curl localhost:3000/api/v1/health
+```
+List endpoints return `{ items, total, page, limit, totalPages }` and support
+`page`, `limit` (max 100), `sortBy`, `sortOrder`, plus resource filters.
+
+## Diagrams
+Architecture, ERD, auth, authorization, request lifecycle, jobs, CI/CD and
+module diagrams (Mermaid): [docs/diagrams](docs/diagrams/README.md).
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| `prisma generate` network error | Retry on a network that can reach Prisma's CDN; in-memory mode needs no generate |
+| 401 on every request | Access token expired (15m) — call `POST /auth/refresh`; check `JWT_*_SECRET` unchanged |
+| 403 | Missing permission — check the user's roles via `GET /roles/permissions` |
+| Jobs not running | Set `REDIS_URL` and run `npm run worker`; check `GET /api/v1/jobs` |
+| Data lost on restart | In-memory mode — set `DATABASE_URL`, run `db:generate && db:migrate && db:seed` |
+| Port in use | Change `PORT` in `.env` |
+| Emails only logged | Set `SMTP_HOST` (+ user/pass) for real delivery |
+
 ## License
 MIT
