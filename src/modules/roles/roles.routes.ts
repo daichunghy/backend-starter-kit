@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { asyncHandler, requireAuth, requirePermission, validate } from "../../middleware/index.js";
+import { rolesController as c } from "./roles.controller.js";
+import * as v from "./roles.validation.js";
+export const rolesRoutes = Router();
+rolesRoutes.use(requireAuth);
+rolesRoutes.get("/", requirePermission("roles:read"), asyncHandler(c.list));
+rolesRoutes.get("/permissions", requirePermission("roles:read"), asyncHandler(c.permissions));
+rolesRoutes.post("/", requirePermission("roles:create"), validate({ body: v.createRoleSchema }), asyncHandler(c.create));
+rolesRoutes.patch("/:id", requirePermission("roles:update"), validate({ body: v.updateRoleSchema }), asyncHandler(c.update));
+rolesRoutes.delete("/:id", requirePermission("roles:delete"), asyncHandler(c.remove));
