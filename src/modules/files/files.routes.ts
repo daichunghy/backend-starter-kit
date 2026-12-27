@@ -1,0 +1,13 @@
+import { Router } from "express";
+import multer from "multer";
+import { env } from "../../config/env.js";
+import { asyncHandler, requireAuth, requirePermission } from "../../middleware/index.js";
+import { filesController as c } from "./files.controller.js";
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: env.MAX_UPLOAD_BYTES } });
+export const filesRoutes = Router();
+filesRoutes.use(requireAuth);
+filesRoutes.post("/", requirePermission("files:create"), upload.single("file"), asyncHandler(c.upload));
+filesRoutes.get("/", asyncHandler(c.listMine));
+filesRoutes.get("/:id", asyncHandler(c.get));
+filesRoutes.get("/:id/download", asyncHandler(c.download));
+filesRoutes.delete("/:id", requirePermission("files:delete"), asyncHandler(c.remove));
