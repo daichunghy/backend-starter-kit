@@ -96,6 +96,64 @@ Uploads go through `src/lib/storage.ts`: set `S3_BUCKET` (+ `S3_REGION`,
 optional `S3_ENDPOINT`/`S3_FORCE_PATH_STYLE` for MinIO/R2) for S3-compatible
 object storage; unset, bytes are held in memory. The DB stores only `storageKey`.
 
+## Environment variables
+
+The configuration schema in [`src/config/env.ts`](src/config/env.ts) reads the
+process environment. The values in [`.env.example`](.env.example) are examples,
+not necessarily defaults. The current `dev`, `start` and `worker` scripts do not
+automatically load a `.env` file: copying the example alone does not set the
+process environment. Export the variables or explicitly load the file in your
+runtime or deployment. Unset variables with a default use the schema
+value shown below. The in-memory development mode needs no database, Redis,
+SMTP or S3 credentials. Angle-bracket placeholders must be replaced, not copied
+as actual credentials.
+
+| Variable | Required? | Default when unset | Example | Purpose |
+| --- | --- | --- | --- | --- |
+| `NODE_ENV` | Optional | `development` | `production` | Runtime mode |
+| `PORT` | Optional | `3000` | `8080` | API listen port |
+| `APP_URL` | Optional | `http://localhost:3000` | `https://app.example.com` | Base URL for email links |
+| `CORS_ORIGIN` | Optional | `*` | `http://localhost:5173` | Comma-separated allowed origins, or `*` |
+| `DATABASE_URL` | For PostgreSQL persistence | Unset (in-memory) | `postgresql://user:password@localhost:5432/app` | Database connection string (fictional credentials) |
+| `REDIS_URL` | For Redis cache and jobs | Unset (in-memory fallback) | `redis://localhost:6379` | Redis connection string |
+| `JWT_ACCESS_SECRET` | Required in production | Built-in development placeholder | `<unique-access-secret>` | Access-token signing key, at least 16 characters |
+| `JWT_REFRESH_SECRET` | Optional (currently unused by auth) | Built-in development placeholder | `<unused-refresh-config>` | Schema validates at least 16 characters; no refresh-token signing or verification uses it |
+| `ACCESS_TOKEN_TTL` | Optional | `15m` | `30m` | Access-token lifetime |
+| `REFRESH_TOKEN_TTL_DAYS` | Optional | `30` | `7` | Refresh-session lifetime in days |
+| `JWT_ACCESS_EXPIRES_IN` | Ignored (sample-only name) | Not read | `15m` | Use `ACCESS_TOKEN_TTL` instead |
+| `JWT_REFRESH_EXPIRES_IN` | Ignored (sample-only name) | Not read | `7d` | Use `REFRESH_TOKEN_TTL_DAYS=7` instead |
+| `BCRYPT_ROUNDS` | Optional | `10` | `12` | Password hashing cost (4–15) |
+| `RATE_LIMIT_WINDOW_MS` | Optional | `900000` | `60000` | Rate-limit window in milliseconds |
+| `RATE_LIMIT_MAX` | Optional | `300` | `200` | General request limit per window |
+| `AUTH_RATE_LIMIT_MAX` | Optional | `50` | `20` | Auth request limit per window |
+| `MAX_FAILED_LOGINS` | Optional | `5` | `5` | Failed attempts before lockout |
+| `LOCKOUT_MINUTES` | Optional | `15` | `30` | Account lockout duration |
+| `IDEMPOTENCY_TTL_HOURS` | Optional | `24` | `12` | Idempotency record lifetime |
+| `MAX_UPLOAD_BYTES` | Optional | `5242880` | `1048576` | Upload limit per file in bytes |
+| `EMAIL_FROM` | Optional | `Backend Starter Kit <no-reply@localhost>` | `no-reply@example.com` | Sender address |
+| `SMTP_HOST` | For SMTP delivery | Unset (dev log) | `smtp.example.com` | Mail server |
+| `SMTP_PORT` | Optional | `587` | `465` | SMTP server port |
+| `SMTP_SECURE` | Optional | `false` | `true` | Use implicit TLS for SMTP |
+| `SMTP_USER` | If SMTP requires authentication | Unset | `<smtp-user>` | SMTP username |
+| `SMTP_PASS` | If SMTP requires authentication | Unset | `<smtp-password>` | SMTP password |
+| `S3_BUCKET` | For object storage | Unset (in-memory) | `example-bucket` | S3-compatible bucket |
+| `S3_REGION` | Optional | `us-east-1` | `eu-west-1` | Object storage region |
+| `S3_ENDPOINT` | Optional | Unset | `http://localhost:9000` | Custom S3-compatible endpoint |
+| `S3_ACCESS_KEY_ID` | If using explicit S3 credentials | Unset (SDK credential chain) | `<access-key-id>` | Access key identifier |
+| `S3_SECRET_ACCESS_KEY` | If using explicit S3 credentials | Unset (SDK credential chain) | `<secret-access-key>` | Secret key |
+| `S3_FORCE_PATH_STYLE` | Optional | `false` | `true` | Use path-style S3 addresses |
+
+For production, set a strong access-token signing secret and do not use example
+credentials. The current schema rejects an access secret starting with `dev-`
+in production. Refresh tokens are opaque random values, not JWTs: the server
+stores and looks them up by their SHA-256 hash. Although the schema accepts
+`JWT_REFRESH_SECRET`, the current auth implementation does not read it.
+The two boolean flags use Zod's coercion: any non-empty environment string
+(including `false` and `0`) becomes true; an empty string or an unset flag
+becomes false. Leave a flag unset to use its false default. The expiry names
+in the sample file listed as ignored are not recognized by this version of the
+schema.
+
 ## Going to production (read this)
 
 With no `DATABASE_URL`, the kit runs on an **in-memory store** so it works and tests
@@ -105,7 +163,7 @@ use Prisma automatically. Set `REDIS_URL` for Redis + BullMQ, `SMTP_HOST` for re
 email, and `S3_BUCKET` for object storage (see `.env.example`).
 
 ## Security checklist before you ship
-- [ ] Set strong `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` (app refuses dev secrets in production)
+- [ ] Set a strong `JWT_ACCESS_SECRET` (app rejects access secrets starting with `dev-` in production)
 - [ ] Restrict `CORS_ORIGIN` to your frontend origins
 - [ ] Serve over HTTPS; put the API behind your reverse proxy/load balancer
 - [ ] Tune rate limits (`RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX`) and lockout settings
